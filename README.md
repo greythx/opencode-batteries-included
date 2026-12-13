@@ -194,7 +194,7 @@ Builds are amd64 and arm64; arm64 compiles under QEMU. The image is smoke tested
 ## Limits
 
 - Runs as root, same as upstream.
-- Compose caps the container at 8 GB of memory and 4 CPUs, and keeps the last 30 MB of logs. Raise `mem_limit` and `cpus` in `compose.yaml` if a build needs more.
+- Compose caps the container at 8 GB of memory and 4 CPUs. Raise `mem_limit` and `cpus` in `compose.yaml` if a build needs more.
 - About 1.5 GB uncompressed. The compiler, two runtimes and the GNU userland are most of it.
 - With Docker Compose, the container filesystem is read-only, so `apk` cannot install packages. Use plain Docker if you need a writable filesystem, put tools in the Dockerfile, or use `uvx` and `npx`.
 - `pip` is included because many install instructions still use it. `uv` is there when you want speed.
