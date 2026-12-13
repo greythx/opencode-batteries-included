@@ -20,6 +20,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OPENCODE_PASSWORD: test
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,13 +39,12 @@ jobs:
           cache-from: type=gha
 
       - name: Check the compose file
-        run: OPENCODE_PASSWORD=test docker compose config --quiet
+        run: docker compose config --quiet
 
       - name: Start the stack
         run: |
           set -euo pipefail
           printf 'services:\n  opencode:\n    image: local/opencode-batteries-included:test\n' > ci.override.yaml
-          export OPENCODE_PASSWORD=test
           docker compose -f compose.yaml -f ci.override.yaml up -d --wait --wait-timeout 180
 
       - name: Check the volumes
