@@ -131,7 +131,7 @@ docker run --rm -v myproject_opencode-workspace:/data -v "$PWD":/backup alpine t
 
 The web UI asks for a password. The username is always `opencode`; the password is `OPENCODE_PASSWORD`. Sessions last 30 days, and pairing links from `opencode pair` also work. Set a password; without one, nothing checks credentials.
 
-`/global/health` is open and returns `200`, so it works for health checks. Every other route needs credentials; without them, pages render but API calls return `401`.
+`/api/info` is the health endpoint. It uses HTTP Basic authentication: username `opencode`, password `OPENCODE_PASSWORD`. A correct pair returns JSON with the version and PID; a wrong password returns `401`. Every `/api/*` route needs credentials; without them, pages render but API calls return `401`. Paths such as `/global/health` return the app page, not a health response. The Compose health check calls `/api/info` with the password, so it tests the API, not just the listening port.
 
 `gh auth login` and `git config` are not preconfigured; the agent runs them when needed.
 
