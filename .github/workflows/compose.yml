@@ -1,0 +1,76 @@
+name: compose
+
+on:
+  push:
+    paths:
+      - compose.yaml
+      - Dockerfile
+      - .github/workflows/compose.yml
+  pull_request:
+    paths:
+      - compose.yaml
+      - Dockerfile
+      - .github/workflows/compose.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          pull: true
+          tags: local/opencode-batteries-included:test
+          cache-from: type=gha
+
+      - name: Check the compose file
+        run: OPENCODE_PASSWORD=test docker compose config --quiet
+
+      - name: Start the stack
+        run: |
+          set -euo pipefail
+          printf 'services:\n  opencode:\n    image: local/opencode-batteries-included:test\n' > ci.override.yaml
+          export OPENCODE_PASSWORD=test
+          docker compose -f compose.yaml -f ci.override.yaml up -d --wait --wait-timeout 180
+
+      - name: Check the volumes
+        run: |
+          set -euo pipefail
+          id=$(docker compose -f compose.yaml -f ci.override.yaml ps -q opencode)
+          test -n "$id"
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy
+          docker exec "$id" sh -eu -c '
+            test -f /root/.config/gitconfig
+            test -f /root/.config/npmrc
+            test -d /root/.ssh
+            test "$(stat -c %a /root/.ssh)" = 700
+            touch /tmp/.write-test
+            touch /workspace/.write-test
+            rm /workspace/.write-test
+            if touch /etc/.read-only-test 2>/dev/null; then
+              rm -f /etc/.read-only-test
+              echo "root filesystem is writable" >&2
+              exit 1
+            fi
+          '
+
+      - name: Show logs
+        if: failure()
+        run: docker compose -f compose.yaml -f ci.override.yaml logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f compose.yaml -f ci.override.yaml down -v
