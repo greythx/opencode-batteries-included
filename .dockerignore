@@ -3,3 +3,4 @@
 .github
 *.md
 LICENSE
+compose.yaml

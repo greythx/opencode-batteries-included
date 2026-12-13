@@ -83,8 +83,8 @@ jobs:
           fi
           echo "upstream: ${version}"
 
-          # On a scheduled run nobody is looking; if the matching image does not
-          # exist upstream yet, wait for the next run rather than burn a red CI.
+          # On a scheduled run nobody is watching. If the matching image does
+          # not exist upstream yet, wait for the next run instead of failing CI.
           if ! docker buildx imagetools inspect "ghcr.io/anomalyco/opencode:${version}" >/dev/null 2>&1; then
             if [ "${EVENT}" = "workflow_dispatch" ]; then
               echo "ghcr.io/anomalyco/opencode:${version} does not exist upstream" >&2
@@ -99,8 +99,9 @@ jobs:
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "build=true" >> "${GITHUB_OUTPUT}"
 
-          # Alias tags: always publish patch/minor/major for requested builds,
-          # never when HEAD requested is older than the newest upstream release.
+          # Alias tags (patch, minor, major) are published for normal builds,
+          # but not when a manual build asks for a version older than the
+          # newest upstream release.
           aliases=true
           if [ "${EVENT}" = "workflow_dispatch" ] && [ -n "${INPUT}" ]; then
             if [ "${version}" != "${newest}" ] && [ "$(printf '%s\n%s\n' "${version}" "${newest}" | sort -V | tail -n1)" = "${newest}" ]; then
@@ -174,8 +175,8 @@ jobs:
         with:
           platforms: arm64
 
-      # Alias tags only while the requested build is not deliberately older
-      # than the current newest. A manual older build cannot move latest.
+      # Use alias tags only if the requested build is not older than the
+      # newest. A manual older build must not move latest.
       - if: needs.resolve.outputs.aliases == 'true'
         id: meta
         uses: docker/metadata-action@v6
@@ -210,7 +211,7 @@ jobs:
       - name: Smoke test
         run: |
           docker run -d --name smoke \
-            --read-only --tmpfs /tmp:rw,exec,size=1g --tmpfs /root/.local:rw,mode=0755 \
+            --read-only --tmpfs /tmp:rw,exec,size=1g --tmpfs /root:rw,mode=0755 \
             --cap-drop ALL --security-opt no-new-privileges --init \
             -e OPENCODE_PASSWORD=smoke-password \
             local/opencode-batteries-included:test \
@@ -228,9 +229,10 @@ jobs:
           test "$(probe -u opencode:smoke-password http://127.0.0.1:4096/api/info || echo 000)" = 200
           docker rm -f smoke
 
-          # Hardened image, hardened constraints: push a native addon through
-          # npm-node-gyp and a pip install inside a read-only container.
+          # Native addon and pip install under the same hardening: read-only
+          # root, no capabilities.
           docker run --rm --entrypoint sh --read-only --tmpfs /tmp:rw,exec,size=1g \
+            --tmpfs /root:rw,mode=0755 \
             --cap-drop ALL --security-opt no-new-privileges --init \
             local/opencode-batteries-included:test -c '
               set -eu
@@ -240,6 +242,7 @@ jobs:
               node -e "require(\"bufferutil\"); console.log(\"bufferutil ok\")"'
 
           docker run --rm --entrypoint sh --read-only --tmpfs /tmp:rw,exec,size=1g \
+            --tmpfs /root:rw,mode=0755 \
             --cap-drop ALL --security-opt no-new-privileges --init \
             local/opencode-batteries-included:test -c '
               set -eu

@@ -1,0 +1,40 @@
+# OpenCode batteries-included.
+# Save next to a .env file containing OPENCODE_PASSWORD, then run:
+#   docker compose up -d
+#
+# The port binds to this computer only. Read the README before changing it.
+
+services:
+  opencode:
+    # Change this tag when you upgrade.
+    image: ghcr.io/greythx/opencode-batteries-included:2.5.1
+    init: true
+    restart: unless-stopped
+    command: ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
+    working_dir: /workspace
+    ports:
+      # This computer only. See "Choose who can reach the web UI" in README.md.
+      - "127.0.0.1:4096:4096"
+    environment:
+      OPENCODE_PASSWORD: "${OPENCODE_PASSWORD:?set a password}"
+    volumes:
+      # Auth, sessions, config and caches; repos live in the workspace volume.
+      - opencode-home:/root
+      - opencode-workspace:/workspace
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777,exec
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 4096
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4096/global/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  opencode-home:
+  opencode-workspace:
