@@ -10,7 +10,7 @@ FROM ghcr.io/anomalyco/opencode:${OPENCODE_VERSION}
 
 # One layer. --no-cache keeps the package index out of the image, so the layer
 # holds only installed files.
-# Every name below is in the Alpine 3.24 main or community index.
+# Every name below is in the Alpine 3.25 main or community index.
 # Names stay explicit even when another package also pulls them in.
 RUN apk add --no-cache \
       autoconf \
@@ -83,5 +83,8 @@ RUN mkdir -p /root/.config /root/.ssh && \
 
 # Same entrypoint as upstream.
 ENTRYPOINT ["opencode"]
+
+# Documentation only. Compose and the README publish this port.
+EXPOSE 4096
 
 # No CMD, WORKDIR or HEALTHCHECK: the deployment owns them.

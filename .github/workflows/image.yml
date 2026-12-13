@@ -5,9 +5,11 @@ on:
     branches: [main]
     # .dockerignore is deliberately not a trigger: the image has no COPY
     # steps, so no context file can change what gets built or published.
+    # The workflow file is not a trigger either. Editing it does not change
+    # the image, and a push would republish the same version under a new
+    # digest. Pull requests still check workflow edits.
     paths:
       - Dockerfile
-      - .github/workflows/image.yml
   pull_request:
     paths:
       - Dockerfile
@@ -31,8 +33,10 @@ on:
         default: false
 
 concurrency:
-  group: image
-  cancel-in-progress: false
+  group: image-${{ github.ref }}
+  # A newer pull request run makes the older one pointless. A release or
+  # scheduled run publishes, so it must finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   resolve:
@@ -60,12 +64,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          newest=$(curl -fsSL \
+          releases=$(curl -fsSL --retry 3 --retry-all-errors \
             -H "Authorization: Bearer ${TOKEN}" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/anomalyco/opencode/releases?per_page=100" \
+            "https://api.github.com/repos/anomalyco/opencode/releases?per_page=100")
+          newest=$(printf '%s' "${releases}" \
             | jq -r '.[] | select(.prerelease == false) | .tag_name' \
-            | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+            | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
 
           if [ -n "${INPUT}" ]; then
             version="${INPUT#v}"
@@ -114,7 +119,7 @@ jobs:
       # Log in only after the upstream check: a token scoped to this repository
       # cannot pull another namespace's package. Skipped on PRs.
       - if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -156,30 +161,31 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v4
+      # Register the emulators before buildx starts, so buildx sees them.
+      - if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       # Pull requests verify the build; they never authenticate or publish.
       - if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - if: github.event_name != 'pull_request'
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
-
       # Use alias tags only if the requested build is not older than the
       # newest. A manual older build must not move latest.
       - if: needs.resolve.outputs.aliases == 'true'
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ needs.resolve.outputs.image }}
           tags: |
@@ -190,7 +196,7 @@ jobs:
 
       - if: needs.resolve.outputs.aliases == 'false'
         id: meta-no-alias
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ needs.resolve.outputs.image }}
           tags: |
@@ -198,7 +204,7 @@ jobs:
 
       # Build and load first, so the smoke test can prove the tools work
       # before anything is published.
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           load: true
@@ -207,6 +213,7 @@ jobs:
           build-args: |
             OPENCODE_VERSION=${{ needs.resolve.outputs.version }}
           cache-from: type=gha
+          cache-to: type=gha
 
       - name: Smoke test
         run: |
@@ -277,7 +284,7 @@ jobs:
       # The amd64 layers come from the builder's cache, so only arm64 compiles
       # under QEMU. Skipped entirely on pull requests.
       - if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -292,7 +299,9 @@ jobs:
           cache-to: type=gha,mode=max
 
   # GitHub disables scheduled workflows in a public repository after 60 days
-  # without activity, which would silently stop every future build.
+  # without activity, which would silently stop every future build. A push to
+  # any branch counts, so the bot rewrites one empty commit on `keepalive`
+  # instead of pushing to `main`, which branch protection can reject.
   keepalive:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -300,17 +309,24 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Touch the repo if it has been quiet
+        env:
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          quiet=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          pushed=$(curl -fsSL --retry 3 --retry-all-errors \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}" \
+            | jq -r '.pushed_at')
+          quiet=$(( ($(date +%s) - $(date -d "${pushed}" +%s)) / 86400 ))
           if [ "${quiet}" -lt 45 ]; then
-            echo "last commit ${quiet}d ago, nothing to do"
+            echo "last push ${quiet}d ago, nothing to do"
             exit 0
           fi
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit --allow-empty -m "chore: keep the scheduled build alive"
-          git push
+          git push --force origin HEAD:refs/heads/keepalive

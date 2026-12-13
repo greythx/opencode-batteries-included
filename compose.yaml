@@ -27,6 +27,19 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 4096
+    # Host protection. Raise mem_limit and cpus if large builds run out of room.
+    mem_limit: 8g
+    cpus: 4.0
+    shm_size: 1g
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD-SHELL", 'curl -fsS -o /dev/null -u "opencode:$OPENCODE_PASSWORD" http://127.0.0.1:4096/api/info']

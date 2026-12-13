@@ -187,13 +187,14 @@ docker run --rm --entrypoint sh opencode-batteries-included -c '
 
 ## Updates
 
-The workflow checks every six hours for the newest stable release, waits for the matching upstream image, and skips a build when that version is already published. A Dockerfile or workflow change rebuilds the current version and moves the alias tags.
+The workflow checks every six hours for the newest stable release, waits for the matching upstream image, and skips a build when that version is already published. A Dockerfile change rebuilds the current version and moves the alias tags. Workflow edits are checked by pull requests and do not trigger a publish.
 
 Builds are amd64 and arm64; arm64 compiles under QEMU. The image is smoke tested before anything is pushed, and nothing publishes if the smoke test fails. A manual run accepts `2.5.1` or `v2.5.1` and rejects anything else. Pull requests get the same build and smoke test, without publishing.
 
 ## Limits
 
 - Runs as root, same as upstream.
+- Compose caps the container at 8 GB of memory and 4 CPUs, and keeps the last 30 MB of logs. Raise `mem_limit` and `cpus` in `compose.yaml` if a build needs more.
 - About 1.5 GB uncompressed. The compiler, two runtimes and the GNU userland are most of it.
 - With Docker Compose, the container filesystem is read-only, so `apk` cannot install packages. Use plain Docker if you need a writable filesystem, put tools in the Dockerfile, or use `uvx` and `npx`.
 - `pip` is included because many install instructions still use it. `uv` is there when you want speed.
