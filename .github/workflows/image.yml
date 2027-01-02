@@ -324,8 +324,8 @@ jobs:
             local/opencode-batteries-included:test -c '
               set -eu
               mkdir -p /tmp/app && cd /tmp/app
-              npm init -y >/dev/null 2>&1
-              npm install --no-save --loglevel=error --allow-scripts=bufferutil bufferutil@4.3.0 >/dev/null
+              printf "{\"name\":\"smoke\",\"version\":\"1.0.0\",\"allowScripts\":{\"bufferutil@4.3.0\":true}}\n" > package.json
+              npm install --no-save --loglevel=error bufferutil@4.3.0 >/dev/null
               node -e "require(\"./node_modules/bufferutil/build/Release/bufferutil.node\"); console.log(\"bufferutil native ok\")"'
 
           docker run --rm --entrypoint sh --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
