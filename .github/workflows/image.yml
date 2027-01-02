@@ -325,7 +325,7 @@ jobs:
               set -eu
               mkdir -p /tmp/app && cd /tmp/app
               printf "{\"name\":\"smoke\",\"version\":\"1.0.0\",\"allowScripts\":{\"bufferutil@4.3.0\":true}}\n" > package.json
-              npm install --no-save --loglevel=error bufferutil@4.3.0 >/dev/null
+              npm_config_build_from_source=true npm install --no-save bufferutil@4.3.0
               node -e "require(\"./node_modules/bufferutil/build/Release/bufferutil.node\"); console.log(\"bufferutil native ok\")"'
 
           docker run --rm --entrypoint sh --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
