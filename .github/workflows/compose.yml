@@ -2,6 +2,7 @@ name: compose
 
 on:
   push:
+    branches: [main]
     paths:
       - compose.yaml
       - Dockerfile
@@ -27,7 +28,7 @@ jobs:
     env:
       OPENCODE_PASSWORD: test
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -40,23 +41,23 @@ jobs:
         run: |
           set -euo pipefail
           image_tag=$(sed -n 's/.*opencode-batteries-included:\([0-9][0-9.]*\).*/\1/p' compose.yaml | head -n1)
-          arg_tag=$(sed -n 's/^ARG OPENCODE_VERSION=\([0-9][0-9.]*\).*/\1/p' Dockerfile)
+          arg_tag=$(sed -n 's/^ARG OPENCODE_VERSION="\?\([0-9][0-9.]*\)"\?.*/\1/p' Dockerfile)
           if [ -z "${image_tag}" ] || [ "${image_tag}" != "${arg_tag}" ]; then
             echo "compose.yaml has '${image_tag}', Dockerfile default is '${arg_tag}'; keep them equal" >&2
             exit 1
           fi
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build the image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           pull: true
           tags: local/opencode-batteries-included:test
-          cache-from: type=gha
-          cache-to: type=gha
+          cache-from: type=gha,scope=image
+          cache-to: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && 'type=gha,mode=min,scope=compose,ignore-error=true' || '' }}
 
       - name: Start the stack
         run: |
@@ -73,6 +74,7 @@ jobs:
           docker exec "$id" sh -eu -c '
             test -f /root/.config/gitconfig
             test -f /root/.config/npmrc
+            test "$(stat -c %a /root/.config/npmrc)" = 600
             test -d /root/.ssh
             test "$(stat -c %a /root/.ssh)" = 700
             touch /tmp/.write-test
@@ -91,4 +93,6 @@ jobs:
 
       - name: Stop the stack
         if: always()
-        run: docker compose -f compose.yaml -f ci.override.yaml down -v
+        run: |
+          docker compose -f compose.yaml -f ci.override.yaml down -v
+          rm -f ci.override.yaml
