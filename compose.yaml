@@ -7,14 +7,14 @@
 services:
   opencode:
     # Change this tag when you upgrade.
-    image: ghcr.io/greythx/opencode-batteries-included:2.5.1
+    image: ghcr.io/greythx/opencode-batteries-included:2.7.0
     init: true
     restart: unless-stopped
-    command: ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
+    command: ["serve", "--hostname", "0.0.0.0", "--port", "49374"]
     working_dir: /workspace
     ports:
       # This computer only. See "Choose who can reach the web UI" in README.md.
-      - "127.0.0.1:4096:4096"
+      - "127.0.0.1:49374:49374"
     environment:
       OPENCODE_PASSWORD: "${OPENCODE_PASSWORD:?set a password}"
     volumes:
@@ -27,9 +27,17 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 4096
+    # Host protection. Raise mem_limit and cpus if large builds run out of room.
+    mem_limit: 8g
+    cpus: 4.0
+    shm_size: 1g
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", 'curl -fsS -o /dev/null -u "opencode:$OPENCODE_PASSWORD" http://127.0.0.1:4096/api/info']
+      test: ["CMD-SHELL", 'curl -fsS -o /dev/null -u "opencode:$OPENCODE_PASSWORD" http://127.0.0.1:49374/api/info']
       interval: 30s
       timeout: 5s
       retries: 3
