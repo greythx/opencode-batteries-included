@@ -10,7 +10,7 @@ FROM ghcr.io/anomalyco/opencode:${OPENCODE_VERSION}
 
 # One layer. --no-cache keeps the package index out of the image, so the layer
 # holds only installed files.
-# Every name below is in the Alpine 3.25 main or community index.
+# Every name below resolves in the Alpine 3.25 main or community index.
 # Names stay explicit even when another package also pulls them in.
 RUN apk add --no-cache \
       autoconf \
@@ -62,8 +62,8 @@ RUN apk add --no-cache \
 ENV HOME=/root \
     PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     SHELL=/bin/bash \
-    NPM_CONFIG_PREFIX=/root/.local \
-    NPM_CONFIG_USERCONFIG=/root/.config/npmrc \
+    npm_config_prefix=/root/.local \
+    npm_config_userconfig=/root/.config/npmrc \
     UV_LINK_MODE=copy \
     PIP_BREAK_SYSTEM_PACKAGES=1 \
     GIT_CONFIG_GLOBAL=/root/.config/gitconfig \
@@ -79,6 +79,7 @@ ENV HOME=/root \
 # new empty named volume from these paths, so the volume starts seeded.
 RUN mkdir -p /root/.config /root/.ssh && \
     touch /root/.config/gitconfig /root/.config/npmrc && \
+    chmod 600 /root/.config/npmrc && \
     chmod 700 /root/.ssh
 
 # Same entrypoint as upstream.
